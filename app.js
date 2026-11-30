@@ -8,7 +8,9 @@
        "text": "問題文",
        "answer": "反射角",            // 正解（画面に表示する形）
        "accept": ["はんしゃかく"],    // ほかに正解にする書き方（省略可）
-       "explanation": "解説"          // 省略可
+       "explanation": "解説",         // 省略可
+       "figure": "<svg>…</svg>",      // 図（省略可）
+       "choices": ["ア", "イ", "ウ"]  // 記号で選ぶ問題（省略可。あれば入力欄のかわりにボタン）
      }
    入力と正解は、全角/半角・カタカナ/ひらがな・空白・句読点のちがいを
    そろえてから比べます。
@@ -38,6 +40,8 @@
 
     promptCategory: $("prompt-category"),
     promptDisplay: $("prompt-display"),
+    promptFigure: $("prompt-figure"),
+    choiceRow: $("choice-row"),
     answerForm: $("answer-form"),
     answerInput: $("answer-input"),
     submitBtn: $("submit-btn"),
@@ -231,12 +235,36 @@
     el.promptCategory.textContent = [q.field, q.unit].filter(Boolean).join(" › ");
     el.promptDisplay.textContent = q.text;
 
+    // 図（このアプリで作った SVG だけを入れる）
+    if (q.figure) {
+      el.promptFigure.innerHTML = q.figure;
+      el.promptFigure.classList.remove("hidden");
+    } else {
+      el.promptFigure.innerHTML = "";
+      el.promptFigure.classList.add("hidden");
+    }
+
+    // 記号で選ぶ問題は、入力欄のかわりにボタンを出す
+    const isChoice = Array.isArray(q.choices) && q.choices.length > 0;
+    el.answerForm.classList.toggle("hidden", isChoice);
+    el.choiceRow.classList.toggle("hidden", !isChoice);
+    el.choiceRow.innerHTML = "";
+    if (isChoice) {
+      q.choices.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pick-btn";
+        btn.textContent = c;
+        btn.dataset.value = c;
+        el.choiceRow.appendChild(btn);
+      });
+    }
+
     el.answerInput.value = "";
     el.answerInput.disabled = false;
     el.answerInput.className = "answer-input";
     el.submitBtn.disabled = false;
     el.giveupBtn.disabled = false;
-    el.answerForm.classList.remove("hidden");
 
     el.feedback.className = "feedback hidden";
     el.feedback.innerHTML = "";
@@ -248,7 +276,7 @@
     el.nextBtn.classList.add("hidden");
 
     // パソコンではすぐ入力できるように。スマホでは画面が動かないよう、タップしてから入力。
-    if (window.matchMedia("(pointer: fine)").matches) el.answerInput.focus();
+    if (!isChoice && window.matchMedia("(pointer: fine)").matches) el.answerInput.focus();
   }
 
   function showCorrectAnswer(q) {
@@ -271,6 +299,11 @@
     el.submitBtn.disabled = true;
     el.giveupBtn.disabled = true;
     el.answerInput.blur();
+    el.choiceRow.querySelectorAll(".pick-btn").forEach((btn) => {
+      btn.disabled = true;
+      if (btn.dataset.value === input) btn.classList.add(isCorrect ? "is-correct" : "is-wrong");
+      if (!isCorrect && btn.dataset.value === q.answer) btn.classList.add("is-answer");
+    });
 
     if (isCorrect) {
       state.correctCount++;
@@ -284,7 +317,7 @@
       el.feedback.className = "feedback is-wrong";
       el.feedback.textContent = gaveUp ? "答えを確認しよう" : "✕ 不正解";
       showCorrectAnswer(q);
-      if (!gaveUp) el.overrideBtn.classList.remove("hidden");
+      if (!gaveUp && !q.choices) el.overrideBtn.classList.remove("hidden");
       state.wrongQuestions.push({ q, mine: gaveUp ? "" : input.trim() });
     }
 
@@ -407,6 +440,11 @@
     if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
   });
   el.giveupBtn.addEventListener("click", () => handleAnswer("", true));
+  el.choiceRow.addEventListener("click", (e) => {
+    const btn = e.target.closest(".pick-btn");
+    if (!btn || btn.disabled) return;
+    handleAnswer(btn.dataset.value, false);
+  });
   el.overrideBtn.addEventListener("click", overrideToCorrect);
 
   el.nextBtn.addEventListener("click", goToNextQuestion);

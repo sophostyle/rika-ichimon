@@ -578,3 +578,30 @@ button, input { font-family: inherit; }
 .override-btn:hover { background: var(--color-surface); color: var(--color-ink); }
 
 .wrong-list .w-mine { font-size: 13px; color: var(--color-wrong); margin-top: 4px; }
+
+/* ===== 図つき問題 ===== */
+.prompt-figure {
+  margin-top: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #fff;
+  padding: 6px;
+}
+.prompt-figure svg { display: block; width: 100%; height: auto; }
+
+.pick-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 10px; margin-top: 20px; }
+.pick-btn {
+  padding: 16px 0;
+  font-size: 22px;
+  font-weight: 700;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #fff;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.pick-btn:hover:not(:disabled) { border-color: var(--color-primary); background: var(--color-primary-tint); }
+.pick-btn:disabled { cursor: default; opacity: 0.45; }
+.pick-btn.is-correct { opacity: 1; border-color: var(--color-correct); background: var(--color-correct-tint); color: var(--color-correct); }
+.pick-btn.is-wrong { opacity: 1; border-color: var(--color-wrong); background: var(--color-wrong-tint); color: var(--color-wrong); }
+.pick-btn.is-answer { opacity: 1; border-color: var(--color-correct); border-style: dashed; color: var(--color-correct); }

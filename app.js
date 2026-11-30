@@ -1,0 +1,433 @@
+/* =========================================================
+   理科 一問一答 - app.js
+   問題データは questions.json から読み込みます。
+   1問の形式:
+     {
+       "field": "第1章 光の世界",     // 章（スタート画面の「章」ボタン）
+       "unit": "1-2 光の反射",        // 節（スタート画面の「節」ボタン）
+       "text": "問題文",
+       "answer": "反射角",            // 正解（画面に表示する形）
+       "accept": ["はんしゃかく"],    // ほかに正解にする書き方（省略可）
+       "explanation": "解説"          // 省略可
+     }
+   入力と正解は、全角/半角・カタカナ/ひらがな・空白・句読点のちがいを
+   そろえてから比べます。
+   ========================================================= */
+(() => {
+  "use strict";
+
+  /* ---------- DOM参照 ---------- */
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    screenStart: $("screen-start"),
+    screenQuiz: $("screen-quiz"),
+    screenResult: $("screen-result"),
+
+    dataStatus: $("data-status"),
+    fieldField: $("field-field"),
+    fieldOptions: $("field-options"),
+    unitField: $("unit-field"),
+    unitOptions: $("unit-options"),
+    countOptions: $("count-options"),
+    startBtn: $("start-btn"),
+    startHint: $("start-hint"),
+
+    progressText: $("progress-text"),
+    scoreText: $("score-text"),
+    progressFill: $("progress-fill"),
+
+    promptCategory: $("prompt-category"),
+    promptDisplay: $("prompt-display"),
+    answerForm: $("answer-form"),
+    answerInput: $("answer-input"),
+    submitBtn: $("submit-btn"),
+    giveupBtn: $("giveup-btn"),
+    feedback: $("feedback"),
+    correctAnswer: $("correct-answer"),
+    overrideBtn: $("override-btn"),
+    explanation: $("explanation"),
+    nextBtn: $("next-btn"),
+
+    scoreFraction: $("score-fraction"),
+    scoreRate: $("score-rate"),
+    wrongSection: $("wrong-section"),
+    wrongList: $("wrong-list"),
+    reviewBtn: $("review-btn"),
+    retryBtn: $("retry-btn"),
+    homeBtn: $("home-btn"),
+  };
+
+  const ALL = "__all__";
+
+  /* ---------- 状態 ---------- */
+  const state = {
+    allQuestions: [],
+    selectedField: ALL,
+    selectedUnit: ALL,
+    selectedCount: 10,
+    sessionQuestions: [],
+    currentIndex: 0,
+    correctCount: 0,
+    wrongQuestions: [],   // { q, mine }
+    answered: false,
+    lastResultWrong: [],
+  };
+
+  /* ---------- 答えの比べ方 ---------- */
+  function normalize(s) {
+    return String(s)
+      .normalize("NFKC")
+      .toLowerCase()
+      // カタカナ → ひらがな
+      .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+      // 空白・句読点・かっこ・記号を取りのぞく
+      .replace(/[\s、。，．,.・「」『』（）()［］\[\]〔〕"'！？!?]/g, "")
+      // 長音や波線のゆれをそろえる
+      .replace(/[ｰ－−—―〜~]/g, "ー");
+  }
+
+  function isCorrectAnswer(q, input) {
+    const mine = normalize(input);
+    if (mine === "") return false;
+    const candidates = [q.answer, ...(Array.isArray(q.accept) ? q.accept : [])];
+    return candidates.some((c) => normalize(c) === mine);
+  }
+
+  /* ---------- データ読み込み ---------- */
+  async function loadQuestions() {
+    try {
+      const res = await fetch("questions.json", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      if (!Array.isArray(data)) throw new Error("questions.json の形式が不正です");
+
+      const valid = data.filter(
+        (q) => q && typeof q.text === "string" && q.text.trim() !== "" &&
+               typeof q.answer === "string" && q.answer.trim() !== ""
+      );
+      state.allQuestions = valid;
+
+      if (valid.length < 1) {
+        showDataError("問題データがありません。questions.json を確認してください。");
+        return;
+      }
+      if (valid.length !== data.length) {
+        el.dataStatus.textContent = `注意: questions.json 内に読み込めない項目が ${data.length - valid.length} 件ありました。`;
+      }
+
+      renderFieldOptions();
+      renderUnitOptions();
+      updateStartHint();
+      el.startBtn.disabled = false;
+    } catch (err) {
+      console.error(err);
+      showDataError(
+        "questions.json を読み込めませんでした。ブラウザで直接 index.html を開いている場合、" +
+        "ローカルサーバーやホスティング経由（Vercel等）で開き直してください。"
+      );
+    }
+  }
+
+  function showDataError(message) {
+    el.dataStatus.textContent = message;
+    el.startHint.textContent = "";
+    el.startBtn.disabled = true;
+  }
+
+  /* ---------- ユーティリティ ---------- */
+  function shuffle(array) {
+    const a = array.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function uniqueInOrder(values) {
+    return [...new Set(values.filter((v) => typeof v === "string" && v !== ""))];
+  }
+
+  function fieldList() {
+    return uniqueInOrder(state.allQuestions.map((q) => q.field));
+  }
+
+  function questionsInField() {
+    if (state.selectedField === ALL) return state.allQuestions;
+    return state.allQuestions.filter((q) => q.field === state.selectedField);
+  }
+
+  function unitList() {
+    return uniqueInOrder(questionsInField().map((q) => q.unit));
+  }
+
+  function poolForCategory() {
+    const inField = questionsInField();
+    if (state.selectedUnit === ALL) return inField;
+    return inField.filter((q) => q.unit === state.selectedUnit);
+  }
+
+  function pickSessionQuestions(count) {
+    const pool = shuffle(poolForCategory());
+    if (count === "all") return pool;
+    return pool.slice(0, Math.min(count, pool.length));
+  }
+
+  /* ---------- 画面遷移・レンダリング ---------- */
+  function showScreen(name) {
+    el.screenStart.classList.toggle("hidden", name !== "start");
+    el.screenQuiz.classList.toggle("hidden", name !== "quiz");
+    el.screenResult.classList.toggle("hidden", name !== "result");
+    window.scrollTo(0, 0);
+  }
+
+  function renderOptionButtons(fieldset, container, values, selected) {
+    if (values.length < 2) {
+      fieldset.classList.add("hidden");
+      return;
+    }
+    fieldset.classList.remove("hidden");
+    container.innerHTML = "";
+    [ALL, ...values].forEach((value) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "count-btn";
+      btn.dataset.value = value;
+      btn.textContent = value === ALL ? "すべて" : value;
+      btn.classList.toggle("is-selected", value === selected);
+      container.appendChild(btn);
+    });
+  }
+
+  function renderFieldOptions() {
+    renderOptionButtons(el.fieldField, el.fieldOptions, fieldList(), state.selectedField);
+  }
+
+  function renderUnitOptions() {
+    renderOptionButtons(el.unitField, el.unitOptions, unitList(), state.selectedUnit);
+  }
+
+  function renderCountOptions() {
+    el.countOptions.querySelectorAll(".count-btn").forEach((btn) => {
+      btn.classList.toggle("is-selected", btn.dataset.count === String(state.selectedCount));
+    });
+  }
+
+  function updateStartHint() {
+    const n = poolForCategory().length;
+    el.startHint.textContent = `この範囲の問題は全 ${n} 問です。`;
+  }
+
+  function renderQuestion() {
+    state.answered = false;
+    const q = state.sessionQuestions[state.currentIndex];
+    const total = state.sessionQuestions.length;
+    const current = state.currentIndex + 1;
+
+    el.progressText.textContent = `第 ${current} 問 / ${total} 問`;
+    el.scoreText.textContent = `正解 ${state.correctCount}`;
+    el.progressFill.style.width = `${((current - 1) / total) * 100}%`;
+
+    el.promptCategory.textContent = [q.field, q.unit].filter(Boolean).join(" › ");
+    el.promptDisplay.textContent = q.text;
+
+    el.answerInput.value = "";
+    el.answerInput.disabled = false;
+    el.answerInput.className = "answer-input";
+    el.submitBtn.disabled = false;
+    el.giveupBtn.disabled = false;
+    el.answerForm.classList.remove("hidden");
+
+    el.feedback.className = "feedback hidden";
+    el.feedback.innerHTML = "";
+    el.correctAnswer.className = "correct-answer hidden";
+    el.correctAnswer.innerHTML = "";
+    el.overrideBtn.classList.add("hidden");
+    el.explanation.className = "explanation hidden";
+    el.explanation.textContent = "";
+    el.nextBtn.classList.add("hidden");
+
+    // パソコンではすぐ入力できるように。スマホでは画面が動かないよう、タップしてから入力。
+    if (window.matchMedia("(pointer: fine)").matches) el.answerInput.focus();
+  }
+
+  function showCorrectAnswer(q) {
+    el.correctAnswer.className = "correct-answer";
+    el.correctAnswer.innerHTML = "正しい答え<strong></strong>";
+    el.correctAnswer.querySelector("strong").textContent = q.answer;
+  }
+
+  function handleAnswer(input, gaveUp) {
+    if (state.answered) return;
+    const q = state.sessionQuestions[state.currentIndex];
+    if (!gaveUp && input.trim() === "") {
+      el.answerInput.focus();
+      return;
+    }
+    state.answered = true;
+    const isCorrect = !gaveUp && isCorrectAnswer(q, input);
+
+    el.answerInput.disabled = true;
+    el.submitBtn.disabled = true;
+    el.giveupBtn.disabled = true;
+    el.answerInput.blur();
+
+    if (isCorrect) {
+      state.correctCount++;
+      el.answerInput.classList.add("is-correct");
+      el.feedback.className = "feedback is-correct";
+      el.feedback.textContent = "正解！";
+      // 別の書き方で正解したときは、教科書の書き方も見せる
+      if (normalize(input) !== normalize(q.answer)) showCorrectAnswer(q);
+    } else {
+      el.answerInput.classList.add("is-wrong");
+      el.feedback.className = "feedback is-wrong";
+      el.feedback.textContent = gaveUp ? "答えを確認しよう" : "✕ 不正解";
+      showCorrectAnswer(q);
+      if (!gaveUp) el.overrideBtn.classList.remove("hidden");
+      state.wrongQuestions.push({ q, mine: gaveUp ? "" : input.trim() });
+    }
+
+    if (q.explanation) {
+      el.explanation.className = "explanation";
+      el.explanation.textContent = q.explanation;
+    }
+
+    el.scoreText.textContent = `正解 ${state.correctCount}`;
+    el.progressFill.style.width = `${((state.currentIndex + 1) / state.sessionQuestions.length) * 100}%`;
+
+    const isLast = state.currentIndex === state.sessionQuestions.length - 1;
+    el.nextBtn.textContent = isLast ? "結果を見る" : "次の問題";
+    el.nextBtn.classList.remove("hidden");
+  }
+
+  // 表記のちがいで不正解になったとき、自分で正解に直す
+  function overrideToCorrect() {
+    const q = state.sessionQuestions[state.currentIndex];
+    const idx = state.wrongQuestions.findIndex((w) => w.q === q);
+    if (idx >= 0) state.wrongQuestions.splice(idx, 1);
+    state.correctCount++;
+    el.answerInput.classList.remove("is-wrong");
+    el.answerInput.classList.add("is-correct");
+    el.feedback.className = "feedback is-correct";
+    el.feedback.textContent = "正解にしました";
+    el.overrideBtn.classList.add("hidden");
+    el.scoreText.textContent = `正解 ${state.correctCount}`;
+  }
+
+  function goToNextQuestion() {
+    state.currentIndex++;
+    if (state.currentIndex >= state.sessionQuestions.length) {
+      showResult();
+    } else {
+      renderQuestion();
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function showResult() {
+    const total = state.sessionQuestions.length;
+    const percent = total > 0 ? Math.round((state.correctCount / total) * 100) : 0;
+    el.scoreFraction.textContent = `${state.correctCount} / ${total} 正解`;
+    el.scoreRate.textContent = `${percent}%`;
+
+    state.lastResultWrong = state.wrongQuestions.map((w) => w.q);
+    el.wrongList.innerHTML = "";
+
+    if (state.wrongQuestions.length > 0) {
+      el.wrongSection.classList.remove("hidden");
+      el.reviewBtn.classList.remove("hidden");
+      state.wrongQuestions.forEach(({ q, mine }) => {
+        const li = document.createElement("li");
+        li.innerHTML = `<div class="w-text"></div><div class="w-ans"></div><div class="w-mine"></div><div class="w-exp"></div>`;
+        li.querySelector(".w-text").textContent = q.text;
+        li.querySelector(".w-ans").textContent = `答え：${q.answer}`;
+        li.querySelector(".w-mine").textContent = mine ? `あなたの答え：${mine}` : "";
+        li.querySelector(".w-exp").textContent = q.explanation || "";
+        el.wrongList.appendChild(li);
+      });
+    } else {
+      el.wrongSection.classList.add("hidden");
+      el.reviewBtn.classList.add("hidden");
+    }
+
+    showScreen("result");
+  }
+
+  /* ---------- 開始 ---------- */
+  function beginSession(questions) {
+    state.sessionQuestions = questions;
+    state.currentIndex = 0;
+    state.correctCount = 0;
+    state.wrongQuestions = [];
+    if (questions.length === 0) {
+      showDataError("出題できる問題がありません。");
+      showScreen("start");
+      return;
+    }
+    showScreen("quiz");
+    renderQuestion();
+  }
+
+  /* ---------- イベント ---------- */
+  el.fieldOptions.addEventListener("click", (e) => {
+    const btn = e.target.closest(".count-btn");
+    if (!btn) return;
+    state.selectedField = btn.dataset.value;
+    state.selectedUnit = ALL;
+    renderFieldOptions();
+    renderUnitOptions();
+    updateStartHint();
+  });
+
+  el.unitOptions.addEventListener("click", (e) => {
+    const btn = e.target.closest(".count-btn");
+    if (!btn) return;
+    state.selectedUnit = btn.dataset.value;
+    renderUnitOptions();
+    updateStartHint();
+  });
+
+  el.countOptions.addEventListener("click", (e) => {
+    const btn = e.target.closest(".count-btn");
+    if (!btn) return;
+    const raw = btn.dataset.count;
+    state.selectedCount = raw === "all" ? "all" : Number(raw);
+    renderCountOptions();
+  });
+
+  el.startBtn.addEventListener("click", () => beginSession(pickSessionQuestions(state.selectedCount)));
+
+  el.answerForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    handleAnswer(el.answerInput.value, false);
+  });
+  // 漢字変換を確定する Enter で送信されないようにする（Safari 対策：keyCode 229）
+  el.answerInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+  });
+  el.giveupBtn.addEventListener("click", () => handleAnswer("", true));
+  el.overrideBtn.addEventListener("click", overrideToCorrect);
+
+  el.nextBtn.addEventListener("click", goToNextQuestion);
+  el.retryBtn.addEventListener("click", () => beginSession(pickSessionQuestions(state.selectedCount)));
+  el.reviewBtn.addEventListener("click", () => {
+    if (state.lastResultWrong.length === 0) return;
+    beginSession(shuffle(state.lastResultWrong));
+  });
+  el.homeBtn.addEventListener("click", () => showScreen("start"));
+
+  // 回答後は Enter で次へ（漢字変換中の Enter は無視）
+  document.addEventListener("keydown", (e) => {
+    if (el.screenQuiz.classList.contains("hidden")) return;
+    if (e.isComposing) return;
+    if (state.answered && e.key === "Enter" && !el.nextBtn.classList.contains("hidden")) {
+      e.preventDefault();
+      el.nextBtn.click();
+    }
+  });
+
+  /* ---------- 初期化 ---------- */
+  renderCountOptions();
+  loadQuestions();
+})();

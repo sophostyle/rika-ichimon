@@ -605,3 +605,5 @@ button, input { font-family: inherit; }
 .pick-btn.is-correct { opacity: 1; border-color: var(--color-correct); background: var(--color-correct-tint); color: var(--color-correct); }
 .pick-btn.is-wrong { opacity: 1; border-color: var(--color-wrong); background: var(--color-wrong-tint); color: var(--color-wrong); }
 .pick-btn.is-answer { opacity: 1; border-color: var(--color-correct); border-style: dashed; color: var(--color-correct); }
+.pick-btn.is-selected { border-color: var(--color-primary); background: var(--color-primary-tint); color: var(--color-primary); }
+.multi-hint { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--color-wrong); }

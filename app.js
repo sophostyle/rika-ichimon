@@ -10,7 +10,8 @@
        "accept": ["はんしゃかく"],    // ほかに正解にする書き方（省略可）
        "explanation": "解説",         // 省略可
        "figure": "<svg>…</svg>",      // 図（省略可）
-       "choices": ["ア", "イ", "ウ"]  // 記号で選ぶ問題（省略可。あれば入力欄のかわりにボタン）
+       "choices": ["ア", "イ", "ウ"], // 記号で選ぶ問題（省略可。あれば入力欄のかわりにボタン）
+       "multi": true                  // すべて選ぶ問題（答えは "ア、ウ" のように「、」で区切る）
      }
    入力と正解は、全角/半角・カタカナ/ひらがな・空白・句読点のちがいを
    そろえてから比べます。
@@ -42,6 +43,7 @@
     promptDisplay: $("prompt-display"),
     promptFigure: $("prompt-figure"),
     choiceRow: $("choice-row"),
+    multiSubmit: $("multi-submit"),
     answerForm: $("answer-form"),
     answerInput: $("answer-input"),
     submitBtn: $("submit-btn"),
@@ -90,7 +92,12 @@
       .replace(/[ｰ－−—―〜~]/g, "ー");
   }
 
+  function answerSet(s) {
+    return String(s).split(/[、,，\s]+/).filter(Boolean).sort().join("、");
+  }
+
   function isCorrectAnswer(q, input) {
+    if (q.multi) return answerSet(input) === answerSet(q.answer);
     const mine = normalize(input);
     if (mine === "") return false;
     const candidates = [q.answer, ...(Array.isArray(q.accept) ? q.accept : [])];
@@ -249,6 +256,8 @@
     el.answerForm.classList.toggle("hidden", isChoice);
     el.choiceRow.classList.toggle("hidden", !isChoice);
     el.choiceRow.innerHTML = "";
+    el.multiSubmit.classList.toggle("hidden", !(isChoice && q.multi));
+    el.multiSubmit.disabled = false;
     if (isChoice) {
       q.choices.forEach((c) => {
         const btn = document.createElement("button");
@@ -299,10 +308,16 @@
     el.submitBtn.disabled = true;
     el.giveupBtn.disabled = true;
     el.answerInput.blur();
+    const picked = q.multi ? answerSet(input).split("、") : [input];
+    const right = q.multi ? answerSet(q.answer).split("、") : [q.answer];
+    el.multiSubmit.disabled = true;
+    el.multiSubmit.classList.add("hidden");
     el.choiceRow.querySelectorAll(".pick-btn").forEach((btn) => {
       btn.disabled = true;
-      if (btn.dataset.value === input) btn.classList.add(isCorrect ? "is-correct" : "is-wrong");
-      if (!isCorrect && btn.dataset.value === q.answer) btn.classList.add("is-answer");
+      btn.classList.remove("is-selected");
+      const v = btn.dataset.value;
+      if (picked.includes(v)) btn.classList.add(right.includes(v) ? "is-correct" : "is-wrong");
+      else if (right.includes(v)) btn.classList.add("is-answer");
     });
 
     if (isCorrect) {
@@ -443,7 +458,17 @@
   el.choiceRow.addEventListener("click", (e) => {
     const btn = e.target.closest(".pick-btn");
     if (!btn || btn.disabled) return;
+    const q = state.sessionQuestions[state.currentIndex];
+    if (q.multi) {
+      btn.classList.toggle("is-selected");
+      return;
+    }
     handleAnswer(btn.dataset.value, false);
+  });
+  el.multiSubmit.addEventListener("click", () => {
+    const vals = [...el.choiceRow.querySelectorAll(".pick-btn.is-selected")].map((b) => b.dataset.value);
+    if (vals.length === 0) return;
+    handleAnswer(vals.join("、"), false);
   });
   el.overrideBtn.addEventListener("click", overrideToCorrect);
 

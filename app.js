@@ -3,6 +3,7 @@
    問題データは questions.json から読み込みます。
    1問の形式:
      {
+       "part": "単元3 身のまわりの現象", // 単元（スタート画面の「単元」ボタン）
        "field": "第1章 光の世界",     // 章（スタート画面の「章」ボタン）
        "unit": "1-2 光の反射",        // 節（スタート画面の「節」ボタン）
        "text": "問題文",
@@ -27,6 +28,8 @@
     screenResult: $("screen-result"),
 
     dataStatus: $("data-status"),
+    partField: $("part-field"),
+    partOptions: $("part-options"),
     fieldField: $("field-field"),
     fieldOptions: $("field-options"),
     unitField: $("unit-field"),
@@ -68,6 +71,7 @@
   /* ---------- 状態 ---------- */
   const state = {
     allQuestions: [],
+    selectedPart: ALL,
     selectedField: ALL,
     selectedUnit: ALL,
     selectedCount: 10,
@@ -126,6 +130,7 @@
         el.dataStatus.textContent = `注意: questions.json 内に読み込めない項目が ${data.length - valid.length} 件ありました。`;
       }
 
+      renderPartOptions();
       renderFieldOptions();
       renderUnitOptions();
       updateStartHint();
@@ -159,13 +164,23 @@
     return [...new Set(values.filter((v) => typeof v === "string" && v !== ""))];
   }
 
+  function partList() {
+    return uniqueInOrder(state.allQuestions.map((q) => q.part));
+  }
+
+  function questionsInPart() {
+    if (state.selectedPart === ALL) return state.allQuestions;
+    return state.allQuestions.filter((q) => q.part === state.selectedPart);
+  }
+
   function fieldList() {
-    return uniqueInOrder(state.allQuestions.map((q) => q.field));
+    return uniqueInOrder(questionsInPart().map((q) => q.field));
   }
 
   function questionsInField() {
-    if (state.selectedField === ALL) return state.allQuestions;
-    return state.allQuestions.filter((q) => q.field === state.selectedField);
+    const inPart = questionsInPart();
+    if (state.selectedField === ALL) return inPart;
+    return inPart.filter((q) => q.field === state.selectedField);
   }
 
   function unitList() {
@@ -208,6 +223,10 @@
       btn.classList.toggle("is-selected", value === selected);
       container.appendChild(btn);
     });
+  }
+
+  function renderPartOptions() {
+    renderOptionButtons(el.partField, el.partOptions, partList(), state.selectedPart);
   }
 
   function renderFieldOptions() {
@@ -418,6 +437,18 @@
   }
 
   /* ---------- イベント ---------- */
+  el.partOptions.addEventListener("click", (e) => {
+    const btn = e.target.closest(".count-btn");
+    if (!btn) return;
+    state.selectedPart = btn.dataset.value;
+    state.selectedField = ALL;
+    state.selectedUnit = ALL;
+    renderPartOptions();
+    renderFieldOptions();
+    renderUnitOptions();
+    updateStartHint();
+  });
+
   el.fieldOptions.addEventListener("click", (e) => {
     const btn = e.target.closest(".count-btn");
     if (!btn) return;

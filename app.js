@@ -130,6 +130,8 @@
         el.dataStatus.textContent = `注意: questions.json 内に読み込めない項目が ${data.length - valid.length} 件ありました。`;
       }
 
+      state.selectedPart = partList()[0];
+      resetFieldAndUnit();
       renderPartOptions();
       renderFieldOptions();
       renderUnitOptions();
@@ -193,6 +195,16 @@
     return inField.filter((q) => q.unit === state.selectedUnit);
   }
 
+  // 単元・章・節は「すべて」を使わず、いつもどれか1つを選んだ状態にする。
+  function resetFieldAndUnit() {
+    state.selectedField = fieldList()[0];
+    resetUnit();
+  }
+
+  function resetUnit() {
+    state.selectedUnit = unitList()[0];
+  }
+
   function pickSessionQuestions(count) {
     const pool = shuffle(poolForCategory());
     if (count === "all") return pool;
@@ -208,18 +220,18 @@
   }
 
   function renderOptionButtons(fieldset, container, values, selected) {
-    if (values.length < 2) {
+    if (values.length < 1) {
       fieldset.classList.add("hidden");
       return;
     }
     fieldset.classList.remove("hidden");
     container.innerHTML = "";
-    [ALL, ...values].forEach((value) => {
+    values.forEach((value) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "count-btn";
       btn.dataset.value = value;
-      btn.textContent = value === ALL ? "すべて" : value;
+      btn.textContent = value;
       btn.classList.toggle("is-selected", value === selected);
       container.appendChild(btn);
     });
@@ -441,8 +453,7 @@
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
     state.selectedPart = btn.dataset.value;
-    state.selectedField = ALL;
-    state.selectedUnit = ALL;
+    resetFieldAndUnit();
     renderPartOptions();
     renderFieldOptions();
     renderUnitOptions();
@@ -453,7 +464,7 @@
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
     state.selectedField = btn.dataset.value;
-    state.selectedUnit = ALL;
+    resetUnit();
     renderFieldOptions();
     renderUnitOptions();
     updateStartHint();

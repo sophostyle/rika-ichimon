@@ -11,8 +11,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from figures import FIGS  # noqa: E402
 from figures_bio import FIGS_BIO  # noqa: E402
 from q_unit1 import S1, Q1, QF1  # noqa: E402
+from q_unit2 import S2, Q2, QF2  # noqa: E402
+from figures_chem import FIGS_CHEM  # noqa: E402
 
-FIGS = {**FIGS, **FIGS_BIO}
+FIGS = {**FIGS, **FIGS_BIO, **FIGS_CHEM}
 P3 = "単元3 身のまわりの現象"
 
 C1 = "第1章 光の世界"
@@ -454,9 +456,10 @@ Q = [
 def main():
     out = []
     sections = dict(S1)
+    sections.update(S2)
     sections.update({k: (P3,) + v for k, v in S.items()})
     order = list(sections)
-    rows = sorted(Q1 + QF1 + Q, key=lambda r: order.index(r[0]))  # 節の順にそろえる
+    rows = sorted(Q1 + QF1 + Q2 + QF2 + Q, key=lambda r: order.index(r[0]))  # 節の順にそろえる
     for row in rows:
         sec, text, ans, accept, exp = row[:5]
         extra = row[5] if len(row) > 5 else {}

@@ -4,7 +4,7 @@
 
 ## 問題の追加
 
-`tools/build_questions.py`（単元1は `tools/q_unit1.py`）の表に問題を足して、次を実行すると `questions.json` が作り直されます。
+`tools/build_questions.py`（単元1は `tools/q_unit1.py`、単元2は `tools/q_unit2.py`）の表に問題を足して、次を実行すると `questions.json` が作り直されます。
 
 ```
 python3 tools/build_questions.py

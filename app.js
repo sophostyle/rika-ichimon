@@ -195,14 +195,14 @@
     return inField.filter((q) => q.unit === state.selectedUnit);
   }
 
-  // 単元・章・節は「すべて」を使わず、いつもどれか1つを選んだ状態にする。
+  // 単元は「すべて」を使わず、いつもどれか1つを選んだ状態にする。章と節は「すべて」から始める。
   function resetFieldAndUnit() {
-    state.selectedField = fieldList()[0];
+    state.selectedField = ALL;
     resetUnit();
   }
 
   function resetUnit() {
-    state.selectedUnit = unitList()[0];
+    state.selectedUnit = ALL;
   }
 
   function pickSessionQuestions(count) {
@@ -219,26 +219,26 @@
     window.scrollTo(0, 0);
   }
 
-  function renderOptionButtons(fieldset, container, values, selected) {
+  function renderOptionButtons(fieldset, container, values, selected, withAll = true) {
     if (values.length < 1) {
       fieldset.classList.add("hidden");
       return;
     }
     fieldset.classList.remove("hidden");
     container.innerHTML = "";
-    values.forEach((value) => {
+    (withAll ? [ALL, ...values] : values).forEach((value) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "count-btn";
       btn.dataset.value = value;
-      btn.textContent = value;
+      btn.textContent = value === ALL ? "すべて" : value;
       btn.classList.toggle("is-selected", value === selected);
       container.appendChild(btn);
     });
   }
 
   function renderPartOptions() {
-    renderOptionButtons(el.partField, el.partOptions, partList(), state.selectedPart);
+    renderOptionButtons(el.partField, el.partOptions, partList(), state.selectedPart, false);
   }
 
   function renderFieldOptions() {
@@ -246,6 +246,11 @@
   }
 
   function renderUnitOptions() {
+    // 章が「すべて」のときは、節のボタンを出さない（数が多くなりすぎるため）
+    if (state.selectedField === ALL) {
+      el.unitField.classList.add("hidden");
+      return;
+    }
     renderOptionButtons(el.unitField, el.unitOptions, unitList(), state.selectedUnit);
   }
 

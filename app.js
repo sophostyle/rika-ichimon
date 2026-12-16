@@ -37,6 +37,7 @@
     countOptions: $("count-options"),
     startBtn: $("start-btn"),
     startHint: $("start-hint"),
+    mistakeHint: $("mistake-hint"),
 
     progressText: $("progress-text"),
     scoreText: $("score-text"),
@@ -106,6 +107,13 @@
     if (mine === "") return false;
     const candidates = [q.answer, ...(Array.isArray(q.accept) ? q.accept : [])];
     return candidates.some((c) => normalize(c) === mine);
+  }
+
+  /* ---------- まちがえた問題の記録（mistakes.js） ---------- */
+  const MEMO = "rika";
+  // 問題は「単元・章・節＋問題文＋答え」で見分ける（図の問題は同じ文がありうるため答えも使う）
+  function idOf(q) {
+    return [q.part, q.field, q.unit, q.text, q.answer].join("|");
   }
 
   /* ---------- データ読み込み ---------- */
@@ -206,9 +214,8 @@
   }
 
   function pickSessionQuestions(count) {
-    const pool = shuffle(poolForCategory());
-    if (count === "all") return pool;
-    return pool.slice(0, Math.min(count, pool.length));
+    // 前にまちがえた問題を、10問中3問まで混ぜる
+    return Mistakes.mix(MEMO, shuffle(poolForCategory()), count, idOf);
   }
 
   /* ---------- 画面遷移・レンダリング ---------- */
@@ -261,8 +268,9 @@
   }
 
   function updateStartHint() {
-    const n = poolForCategory().length;
-    el.startHint.textContent = `この範囲の問題は全 ${n} 問です。`;
+    const pool = poolForCategory();
+    el.startHint.textContent = `この範囲の問題は全 ${pool.length} 問です。`;
+    el.mistakeHint.textContent = Mistakes.hint(MEMO, pool, idOf);
   }
 
   function renderQuestion() {
@@ -339,6 +347,7 @@
     }
     state.answered = true;
     const isCorrect = !gaveUp && isCorrectAnswer(q, input);
+    Mistakes.record(MEMO, idOf(q), isCorrect);
 
     el.answerInput.disabled = true;
     el.submitBtn.disabled = true;
@@ -390,6 +399,7 @@
     const q = state.sessionQuestions[state.currentIndex];
     const idx = state.wrongQuestions.findIndex((w) => w.q === q);
     if (idx >= 0) state.wrongQuestions.splice(idx, 1);
+    Mistakes.undoWrong(MEMO, idOf(q));
     state.correctCount++;
     el.answerInput.classList.remove("is-wrong");
     el.answerInput.classList.add("is-correct");
@@ -525,7 +535,10 @@
     if (state.lastResultWrong.length === 0) return;
     beginSession(shuffle(state.lastResultWrong));
   });
-  el.homeBtn.addEventListener("click", () => showScreen("start"));
+  el.homeBtn.addEventListener("click", () => {
+    updateStartHint(); // まちがえた問題の数を新しくする
+    showScreen("start");
+  });
 
   // 回答後は Enter で次へ（漢字変換中の Enter は無視）
   document.addEventListener("keydown", (e) => {

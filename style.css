@@ -607,3 +607,7 @@ button, input { font-family: inherit; }
 .pick-btn.is-answer { opacity: 1; border-color: var(--color-correct); border-style: dashed; color: var(--color-correct); }
 .pick-btn.is-selected { border-color: var(--color-primary); background: var(--color-primary-tint); color: var(--color-primary); }
 .multi-hint { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--color-wrong); }
+
+/* ===== まちがえた問題の案内（mistakes.js） ===== */
+.mistake-hint { margin-top: 6px; color: var(--color-wrong); font-weight: 600; }
+.mistake-hint:empty { display: none; }

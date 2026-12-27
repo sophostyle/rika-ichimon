@@ -72,9 +72,9 @@
   /* ---------- 状態 ---------- */
   const state = {
     allQuestions: [],
-    selectedPart: ALL,
-    selectedField: ALL,
-    selectedUnit: ALL,
+    selectedParts: [],    // 選んだ単元（いつも1つ以上）
+    selectedFields: [],   // 選んだ章（空 = すべて）
+    selectedUnits: [],    // 選んだ節（空 = すべて）。章がちがっても同じ名前があるので unitKey で持つ
     selectedCount: 10,
     sessionQuestions: [],
     currentIndex: 0,
@@ -138,7 +138,7 @@
         el.dataStatus.textContent = `注意: questions.json 内に読み込めない項目が ${data.length - valid.length} 件ありました。`;
       }
 
-      state.selectedPart = partList()[0];
+      state.selectedParts = partList().slice(0, 1);
       resetFieldAndUnit();
       renderPartOptions();
       renderFieldOptions();
@@ -178,39 +178,38 @@
     return uniqueInOrder(state.allQuestions.map((q) => q.part));
   }
 
-  function questionsInPart() {
-    if (state.selectedPart === ALL) return state.allQuestions;
-    return state.allQuestions.filter((q) => q.part === state.selectedPart);
+  // 複数選択：押すたびに入れたり外したりする
+  function toggle(list, value) {
+    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
   }
 
-  function fieldList() {
-    return uniqueInOrder(questionsInPart().map((q) => q.field));
+  function fieldKey(q) { return q.part + "|" + q.field; }
+  function unitKey(q) { return fieldKey(q) + "|" + q.unit; }
+
+  function questionsInPart() {
+    return state.allQuestions.filter((q) => state.selectedParts.includes(q.part));
   }
 
   function questionsInField() {
     const inPart = questionsInPart();
-    if (state.selectedField === ALL) return inPart;
-    return inPart.filter((q) => q.field === state.selectedField);
-  }
-
-  function unitList() {
-    return uniqueInOrder(questionsInField().map((q) => q.unit));
+    if (state.selectedFields.length === 0) return inPart;
+    return inPart.filter((q) => state.selectedFields.includes(fieldKey(q)));
   }
 
   function poolForCategory() {
     const inField = questionsInField();
-    if (state.selectedUnit === ALL) return inField;
-    return inField.filter((q) => q.unit === state.selectedUnit);
+    if (state.selectedUnits.length === 0) return inField;
+    return inField.filter((q) => state.selectedUnits.includes(unitKey(q)));
   }
 
-  // 単元は「すべて」を使わず、いつもどれか1つを選んだ状態にする。章と節は「すべて」から始める。
+  // 単元は「すべて」を使わず、いつも1つ以上を選んだ状態にする。章と節は「すべて」から始める。
   function resetFieldAndUnit() {
-    state.selectedField = ALL;
+    state.selectedFields = [];
     resetUnit();
   }
 
   function resetUnit() {
-    state.selectedUnit = ALL;
+    state.selectedUnits = [];
   }
 
   function pickSessionQuestions(count) {
@@ -226,39 +225,63 @@
     window.scrollTo(0, 0);
   }
 
-  function renderOptionButtons(fieldset, container, values, selected, withAll = true) {
-    if (values.length < 1) {
+  // items は { value, label, group }。group が2種類以上あるときは、ボタンの間に見出しを入れる
+  function renderOptionButtons(fieldset, container, items, selected, withAll = true) {
+    if (items.length < 1) {
       fieldset.classList.add("hidden");
       return;
     }
     fieldset.classList.remove("hidden");
     container.innerHTML = "";
-    (withAll ? [ALL, ...values] : values).forEach((value) => {
+    const grouped = new Set(items.map((i) => i.group)).size > 1;
+    let group = null;
+    (withAll ? [{ value: ALL, label: "すべて" }, ...items] : items).forEach(({ value, label, group: g }) => {
+      if (grouped && value !== ALL && g !== group) {
+        group = g;
+        const head = document.createElement("p");
+        head.className = "option-group";
+        head.textContent = g;
+        container.appendChild(head);
+      }
+      const isSelected = value === ALL ? selected.length === 0 : selected.includes(value);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "count-btn";
       btn.dataset.value = value;
-      btn.textContent = value === ALL ? "すべて" : value;
-      btn.classList.toggle("is-selected", value === selected);
+      btn.textContent = label;
+      btn.classList.toggle("is-selected", isSelected);
+      btn.setAttribute("aria-pressed", String(isSelected));
       container.appendChild(btn);
     });
   }
 
+  // 問題の一覧から、重複なしのボタンの一覧を作る
+  function itemsOf(questions, keyOf, label, group) {
+    const map = new Map();
+    questions.forEach((q) => {
+      if (q[label] && !map.has(keyOf(q))) map.set(keyOf(q), { value: keyOf(q), label: q[label], group: group(q) });
+    });
+    return [...map.values()];
+  }
+
   function renderPartOptions() {
-    renderOptionButtons(el.partField, el.partOptions, partList(), state.selectedPart, false);
+    const items = partList().map((p) => ({ value: p, label: p }));
+    renderOptionButtons(el.partField, el.partOptions, items, state.selectedParts, false);
   }
 
   function renderFieldOptions() {
-    renderOptionButtons(el.fieldField, el.fieldOptions, fieldList(), state.selectedField);
+    const items = itemsOf(questionsInPart(), fieldKey, "field", (q) => q.part);
+    renderOptionButtons(el.fieldField, el.fieldOptions, items, state.selectedFields);
   }
 
   function renderUnitOptions() {
     // 章が「すべて」のときは、節のボタンを出さない（数が多くなりすぎるため）
-    if (state.selectedField === ALL) {
+    if (state.selectedFields.length === 0) {
       el.unitField.classList.add("hidden");
       return;
     }
-    renderOptionButtons(el.unitField, el.unitOptions, unitList(), state.selectedUnit);
+    const items = itemsOf(questionsInField(), unitKey, "unit", (q) => q.field);
+    renderOptionButtons(el.unitField, el.unitOptions, items, state.selectedUnits);
   }
 
   function renderCountOptions() {
@@ -467,7 +490,9 @@
   el.partOptions.addEventListener("click", (e) => {
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
-    state.selectedPart = btn.dataset.value;
+    const parts = toggle(state.selectedParts, btn.dataset.value);
+    if (parts.length === 0) return; // 単元は1つ以上選んでおく
+    state.selectedParts = parts;
     resetFieldAndUnit();
     renderPartOptions();
     renderFieldOptions();
@@ -478,7 +503,7 @@
   el.fieldOptions.addEventListener("click", (e) => {
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
-    state.selectedField = btn.dataset.value;
+    state.selectedFields = btn.dataset.value === ALL ? [] : toggle(state.selectedFields, btn.dataset.value);
     resetUnit();
     renderFieldOptions();
     renderUnitOptions();
@@ -488,7 +513,7 @@
   el.unitOptions.addEventListener("click", (e) => {
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
-    state.selectedUnit = btn.dataset.value;
+    state.selectedUnits = btn.dataset.value === ALL ? [] : toggle(state.selectedUnits, btn.dataset.value);
     renderUnitOptions();
     updateStartHint();
   });

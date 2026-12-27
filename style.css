@@ -611,3 +611,6 @@ button, input { font-family: inherit; }
 /* ===== まちがえた問題の案内（mistakes.js） ===== */
 .mistake-hint { margin-top: 6px; color: var(--color-wrong); font-weight: 600; }
 .mistake-hint:empty { display: none; }
+
+/* ===== 範囲を複数選んだときの見出し ===== */
+.option-group { grid-column: 1 / -1; margin: 6px 0 -2px; font-size: 12px; font-weight: 700; color: var(--color-ink-soft); }

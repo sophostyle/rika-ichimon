@@ -614,3 +614,6 @@ button, input { font-family: inherit; }
 
 /* ===== 範囲を複数選んだときの見出し ===== */
 .option-group { grid-column: 1 / -1; margin: 6px 0 -2px; font-size: 12px; font-weight: 700; color: var(--color-ink-soft); }
+
+/* ===== まちがえた問題だけ（mistakes.js） ===== */
+.mistake-btn { margin: 12px 0 0; }

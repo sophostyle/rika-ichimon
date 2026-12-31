@@ -37,7 +37,7 @@
     countOptions: $("count-options"),
     startBtn: $("start-btn"),
     startHint: $("start-hint"),
-    mistakeHint: $("mistake-hint"),
+    mistakeBtn: document.getElementById("mistake-btn"),
 
     progressText: $("progress-text"),
     scoreText: $("score-text"),
@@ -213,8 +213,8 @@
   }
 
   function pickSessionQuestions(count) {
-    // 前にまちがえた問題を、10問中3問まで混ぜる
-    return Mistakes.mix(MEMO, shuffle(poolForCategory()), count, idOf);
+    // ふつうは選んだ範囲から、「まちがえた問題だけ」のときは記録にある問題だけから出す
+    return Mistakes.pick(MEMO, shuffle(poolForCategory()), count, idOf);
   }
 
   /* ---------- 画面遷移・レンダリング ---------- */
@@ -293,7 +293,7 @@
   function updateStartHint() {
     const pool = poolForCategory();
     el.startHint.textContent = `この範囲の問題は全 ${pool.length} 問です。`;
-    el.mistakeHint.textContent = Mistakes.hint(MEMO, pool, idOf);
+    Mistakes.showButton(MEMO, pool, idOf);
   }
 
   function renderQuestion() {
@@ -468,6 +468,7 @@
       el.reviewBtn.classList.add("hidden");
     }
 
+    Mistakes.showRetry(MEMO, poolForCategory(), idOf);
     showScreen("result");
   }
 
@@ -526,7 +527,14 @@
     renderCountOptions();
   });
 
-  el.startBtn.addEventListener("click", () => beginSession(pickSessionQuestions(state.selectedCount)));
+  el.startBtn.addEventListener("click", () => {
+    Mistakes.setOnly(false);
+    beginSession(pickSessionQuestions(state.selectedCount));
+  });
+  el.mistakeBtn.addEventListener("click", () => {
+    Mistakes.setOnly(true);
+    beginSession(pickSessionQuestions(state.selectedCount));
+  });
 
   el.answerForm.addEventListener("submit", (e) => {
     e.preventDefault();
